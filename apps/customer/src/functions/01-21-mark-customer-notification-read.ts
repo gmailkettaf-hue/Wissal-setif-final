@@ -1,7 +1,8 @@
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../legacy-services';
+import { customerApi } from "../api";
 
-/** Marks one notification as read. */
 export async function markCustomerNotificationRead(notificationId: string): Promise<void> {
-  await updateDoc(doc(db, 'notifications', notificationId), { read: true });
+  await customerApi(
+    "/api/v1/customer/notifications/" + encodeURIComponent(notificationId) + "/read",
+    { method: "POST", body: JSON.stringify({}) }
+  );
 }
