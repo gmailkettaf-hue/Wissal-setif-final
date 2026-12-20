@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 
 const required = ["VITE_FIREBASE_API_KEY", "VITE_FIREBASE_AUTH_DOMAIN", "VITE_FIREBASE_PROJECT_ID", "VITE_FIREBASE_APP_ID"] as const;
 const missing = required.filter((key) => !import.meta.env[key]);
@@ -17,4 +18,5 @@ const app = getApps().length ? getApps()[0] : initializeApp({
 
 export const customerAuth = getAuth(app);
 export const customerDb = getFirestore(app);
+export const customerStorage = getStorage(app);
 export const customerProfilesCollection = import.meta.env.VITE_CUSTOMER_PROFILES_COLLECTION || "customerProfiles";
