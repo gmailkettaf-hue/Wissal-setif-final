@@ -124,3 +124,10 @@ Wire customer location selection (01-04), finish reviewing source-level API resp
 - Remaining UI integration: 01-04 customer location permission/selection. It remains intentionally unconnected to request persistence because the current request schema/API has no agreed coordinate fields; no location data is being stored or transmitted.
 - These are code-level integrations only. No build, typecheck, browser session, API request, or Cloudflare runtime verification has been performed.
 - The current workspace is the first connected customer UI pass, not a final visual or accessibility review. API/database field compatibility remains unverified against the live D1 schema.
+
+### Read-only D1 schema inspection — 2026-12-20
+
+- Inspected D1 `sqlite_master` through a read-only SELECT only. Existing domain tables and the columns referenced by the customer API are present, including `users`, `user_private`, `artisans`, `artisan_achievements`, `service_requests`, `service_quotes`, `reviews`, `favorites`, `notifications`, and `abuse_reports`.
+- The new Better Auth tables (`user`, `session`, `account`, `verification`) and `customer_lifecycle_events` were not present in the inspected schema, consistent with the migrations remaining unapplied.
+- The inspection performed zero writes. No customer rows or existing domain records were read or modified as part of this schema check.
+- This confirms table/column presence only; it does not replace runtime query, auth, or integration testing.
