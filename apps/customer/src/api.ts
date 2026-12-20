@@ -9,6 +9,36 @@ type ApiErrorBody = { error?: string };
 
 const API_BASE = (import.meta.env.VITE_CUSTOMER_API_URL || "http://localhost:8787").replace(/\/$/, "");
 
+function normalizeApiValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeApiValue);
+  if (!value || typeof value !== "object") return value;
+  const output: Record<string, unknown> = {};
+  const aliases: Record<string, string> = {
+    createdAtMs: "createdAt",
+    updatedAtMs: "updatedAt",
+    budgetMinDzd: "budgetMin",
+    budgetMaxDzd: "budgetMax",
+    photoUrl: "photoURL",
+    isRead: "read",
+    photosJson: "photos",
+    coveredCommunesJson: "coveredCommunes",
+  };
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    const camel = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    const target = aliases[camel] || camel;
+    let next = raw;
+    if ((target === "photos" || target === "coveredCommunes") && typeof raw === "string") {
+      try { next = JSON.parse(raw); } catch { next = []; }
+    } else if (["verified", "active", "read", "verifiedJob", "publicMarketplace", "isArtisan"].includes(target)) {
+      next = raw === true || raw === 1;
+    } else {
+      next = normalizeApiValue(raw);
+    }
+    output[target] = next;
+  }
+  return output;
+}
+
 export async function customerApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -30,7 +60,7 @@ export async function customerApi<T>(path: string, init: RequestInit = {}): Prom
     };
     throw new Error(messages[code] || code);
   }
-  return payload as T;
+  return normalizeApiValue(payload) as T;
 }
 
 export async function getCustomerSession(): Promise<CustomerAuthUser | null> {
