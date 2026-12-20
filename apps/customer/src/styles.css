@@ -26,3 +26,12 @@
 .budget-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .section-heading h2{margin:18px 0 14px}
+
+.request-open{display:block;width:100%;margin:0;padding:0;background:transparent;color:#172b2b;text-align:right}
+.request-open p{margin:4px 0;color:#647874}
+.request-open small{color:#71837e}
+.request-detail{margin-top:20px;padding-top:16px;border-top:1px solid #e8efec}
+.request-detail h3{font-size:16px;margin:18px 0 8px}
+.request-detail>p{font-size:13px;color:#647874;line-height:1.8}
+.quote-actions{display:flex;gap:8px;align-items:center}
+.quote-actions button{margin:0}
