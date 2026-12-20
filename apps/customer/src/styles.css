@@ -35,3 +35,8 @@
 .request-detail>p{font-size:13px;color:#647874;line-height:1.8}
 .quote-actions{display:flex;gap:8px;align-items:center}
 .quote-actions button{margin:0}
+
+.review-form{margin:18px 0;padding:14px;background:#f6faf8;border:1px solid #e5eeeb;border-radius:13px;display:grid;gap:12px}
+.review-form h3{margin:0}
+.review-form select,.review-form textarea{width:100%;font:inherit;font-size:13px;padding:10px;border:1px solid #d8e3df;border-radius:10px;background:white}
+.review-form textarea{resize:vertical}
