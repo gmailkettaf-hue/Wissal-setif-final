@@ -134,8 +134,12 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
 
   async function refreshSelectedRequest() {
     if (!selectedRequest) return;
-    await loadRequests();
-    const updated = await listCustomerRequests(userId);
+    const [updated, reviewed] = await Promise.all([
+      listCustomerRequests(userId),
+      listCustomerReviewedRequestIds(userId),
+    ]);
+    setRequests(updated);
+    setReviewedIds(reviewed);
     const current = updated.find(item => item.id === selectedRequest.id) || selectedRequest;
     setSelectedRequest(current);
     try { setQuotes(compareCustomerRequestQuotes(await getCustomerRequestQuotes(current.id))); }
