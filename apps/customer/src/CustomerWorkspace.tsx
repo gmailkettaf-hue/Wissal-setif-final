@@ -11,12 +11,15 @@ import { confirmCustomerServiceCompletion } from "./functions/01-25-confirm-serv
 import { submitCustomerServiceReview } from "./functions/01-13-submit-service-review";
 import { listCustomerReviewedRequestIds } from "./functions/01-26-list-customer-reviewed-requests";
 import { compareCustomerRequestQuotes } from "./functions/01-23-compare-request-quotes";
+import { getCustomerVisibleArtisanProfile } from "./functions/01-07-get-artisan-profile";
+import { listCustomerVisibleArtisanPortfolio } from "./functions/01-17-list-artisan-portfolio";
+import { submitCustomerReport } from "./functions/01-15-submit-abuse-report";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
 import { markCustomerNotificationRead } from "./functions/01-21-mark-customer-notification-read";
 import { markAllCustomerNotificationsRead } from "./functions/01-22-mark-all-customer-notifications-read";
 import { toggleCustomerFavoriteArtisan, removeCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
-import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceQuote, ServiceRequest } from "./types/wisal";
+import type { AppNotification, ArtisanAchievement, ArtisanProfile, FavoriteArtisan, ReportReason, ServiceQuote, ServiceRequest } from "./types/wisal";
 
 type Tab = "discover" | "requests" | "favorites" | "notifications";
 
@@ -43,6 +46,11 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [reviewedIds, setReviewedIds] = useState<Record<string, boolean>>({});
   const [reviewRating, setReviewRating] = useState("5");
   const [reviewComment, setReviewComment] = useState("");
+  const [selectedArtisan, setSelectedArtisan] = useState<ArtisanProfile | null>(null);
+  const [achievements, setAchievements] = useState<ArtisanAchievement[]>([]);
+  const [reportingArtisan, setReportingArtisan] = useState(false);
+  const [reportReason, setReportReason] = useState<ReportReason>("other");
+  const [reportDetails, setReportDetails] = useState("");
 
   async function loadArtisans() {
     setBusy(true); setError("");
@@ -77,6 +85,36 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
       setRequestTitle(""); setRequestDescription("");
       await loadRequests();
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر نشر طلب الخدمة."); }
+    finally { setBusy(false); }
+  }
+
+  async function openArtisan(artisanId: string) {
+    setBusy(true); setError(""); setReportingArtisan(false);
+    try {
+      const [profile, portfolio] = await Promise.all([
+        getCustomerVisibleArtisanProfile(artisanId),
+        listCustomerVisibleArtisanPortfolio(artisanId),
+      ]);
+      setSelectedArtisan(profile);
+      setAchievements(portfolio);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل ملف الحرفي."); }
+    finally { setBusy(false); }
+  }
+
+  async function sendArtisanReport() {
+    if (!selectedArtisan) return;
+    setBusy(true); setError("");
+    try {
+      await submitCustomerReport(userId, "", {
+        targetType: "artisan",
+        targetId: selectedArtisan.id,
+        targetTitle: selectedArtisan.businessName,
+        reason: reportReason,
+        details: reportDetails,
+      });
+      setReportingArtisan(false); setReportDetails("");
+      setError("تم إرسال البلاغ للمراجعة.");
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال البلاغ."); }
     finally { setBusy(false); }
   }
 
@@ -214,10 +252,19 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
         {artisans.map(artisan => <article className="workspace-card" key={artisan.id}>
           <div><strong>{artisan.businessName}</strong><p>{artisan.commune} · {SERVICE_CATEGORIES.find(item => item.id === artisan.categoryId)?.nameAr || artisan.categoryId}</p>
           <small>{artisan.verified ? "حرفي موثّق" : "حساب حرفي"} · التقييم {Number(artisan.ratingAvg || 0).toFixed(1)} ({artisan.reviewsCount || 0})</small></div>
-          <button type="button" className="secondary compact" onClick={() => void toggleFavorite(artisan)}>{favorites.some(item => item.artisanId === artisan.id) ? "إزالة من المفضلة" : "إضافة للمفضلة"}</button>
+          <div className="card-actions"><button type="button" className="secondary compact" onClick={() => void openArtisan(artisan.id)}>عرض الملف</button><button type="button" className="secondary compact" onClick={() => void toggleFavorite(artisan)}>إضافة للمفضلة</button></div>
         </article>)}
         {!busy && artisans.length === 0 && <p className="muted">لا توجد نتائج مطابقة حالياً.</p>}
       </div>
+      {selectedArtisan && <section className="request-detail">
+        <div className="section-heading"><h2>{selectedArtisan.businessName}</h2><button type="button" className="secondary compact" onClick={() => setSelectedArtisan(null)}>إغلاق</button></div>
+        <p>{selectedArtisan.bio || "لا توجد نبذة متاحة."}</p>
+        <small>{selectedArtisan.commune} · {selectedArtisan.experienceYears} سنوات خبرة · {selectedArtisan.startingPriceDzd || 0} دج بداية السعر</small>
+        <h3>معرض الأعمال</h3>
+        <div className="workspace-list">{achievements.map(item => <article className="workspace-card" key={item.id}><div><strong>{item.title}</strong><p>{item.description}</p><small>{item.commune} · {item.completionDate}</small></div></article>)}{achievements.length === 0 && <p className="muted">لا توجد أعمال معروضة حالياً.</p>}</div>
+        <button type="button" className="secondary" onClick={() => setReportingArtisan(!reportingArtisan)}>الإبلاغ عن هذا الحرفي</button>
+        {reportingArtisan && <div className="review-form"><label>سبب البلاغ<select value={reportReason} onChange={event => setReportReason(event.target.value as ReportReason)}><option value="other">أخرى</option><option value="spam">محتوى مزعج</option><option value="fraud">احتيال</option><option value="inappropriate">محتوى غير مناسب</option><option value="fake_info">معلومات مزيفة</option><option value="sexual_services">خدمات غير قانونية</option></select></label><label>التفاصيل<textarea value={reportDetails} onChange={event => setReportDetails(event.target.value)} rows={3} minLength={5} /></label><button type="button" onClick={() => void sendArtisanReport()} disabled={busy || reportDetails.trim().length < 5}>إرسال البلاغ</button></div>}
+      </section>}
     </>}
 
     {tab === "requests" && <>
