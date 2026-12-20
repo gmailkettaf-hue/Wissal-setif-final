@@ -179,7 +179,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
     const category = text(url.searchParams.get("categoryId"), 80);
     const commune = text(url.searchParams.get("commune"), 80);
     const rows = await all(env.DB,
-      "SELECT id, owner_id, business_name, category_id, commune, covered_communes_json, experience_years, starting_price_dzd, bio, verified, active, rating_avg, reviews_count, completed_jobs, photo_url, account_type, subscription_tier, subscription_status, featured_until_ms FROM artisans WHERE active = 1 AND (? = '' OR category_id = ?) AND (? = '' OR commune = ?) AND (? = '' OR business_name LIKE ? OR bio LIKE ?) ORDER BY CASE WHEN featured_until_ms > ? THEN 1 ELSE 0 END DESC, verified DESC, rating_avg DESC, reviews_count DESC LIMIT 100",
+      "SELECT id, owner_id, business_name, category_id, commune, covered_communes_json, experience_years, starting_price_dzd, bio, verified, active, rating_avg, reviews_count, completed_jobs, last_completed_request_id, last_review_request_id, photo_url, account_type, subscription_tier, subscription_status, featured_until_ms, created_at_ms, updated_at_ms FROM artisans WHERE active = 1 AND (? = '' OR category_id = ?) AND (? = '' OR commune = ?) AND (? = '' OR business_name LIKE ? OR bio LIKE ?) ORDER BY CASE WHEN featured_until_ms > ? THEN 1 ELSE 0 END DESC, verified DESC, rating_avg DESC, reviews_count DESC LIMIT 100",
       category, category, commune, commune, query, "%" + query + "%", "%" + query + "%", publicNow
     );
     return json({ items: rows });
