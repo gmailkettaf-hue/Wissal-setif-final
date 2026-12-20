@@ -85,3 +85,31 @@ The full routes are `/api/v1/customer` plus the route in the table.
 6. Process the lifecycle outbox after the rewards and public-marketplace consumers are migrated to Cloudflare.
 
 No tests, build, lint, deploy, migration application, paid service activation, or production data writes have been run.
+
+## Work log — 2026-12-20
+
+### Implemented in source (not runtime-verified)
+
+- Added the standalone `apps/customer-api` Cloudflare Worker source and Wrangler configuration, using the existing `wissal-db` D1 binding.
+- Added Better Auth email/password endpoints and D1-backed sessions.
+- Added customer API routes covering the 26 customer function entries listed above.
+- Added D1 migration files for Better Auth tables, domain indexes, and the customer lifecycle outbox.
+- Added customer frontend API client, response normalization, session-aware sign-in/profile/sign-out flow, and moved the customer functions to the new API.
+- Removed the customer app's Firebase adapter and legacy service module; source search previously returned no Firebase references within `apps/customer`.
+- Added lifecycle outbox writes for request publication and related future integrations. Events remain pending; no consumer is active.
+- Kept request-photo upload unavailable until R2 is explicitly approved.
+
+### Explicitly not done
+
+- No Worker was created or deployed in the Cloudflare account.
+- No D1 migration was applied; no D1 records were changed by this work.
+- No Better Auth secret was created or stored.
+- No R2 or paid service was activated.
+- No build, lint, automated test, or integration test was run.
+- No GitHub Actions workflow was run.
+- Email verification delivery, rate limiting, and the customer registration UI remain incomplete.
+- API/UI compatibility has not been runtime-verified.
+
+### Immediate continuation
+
+Complete the customer registration UI and client sign-up call, then review the customer screen flows and API/type compatibility from source only. Runtime checks, migrations, secrets, Worker creation/deployment, and paid services remain gated on explicit approval.
