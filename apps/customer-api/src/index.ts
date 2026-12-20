@@ -166,37 +166,14 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
   if (path === "/api/v1/customer/categories" && method === "GET") return json({ items: CATEGORIES });
   if (path === "/api/v1/customer/communes" && method === "GET") return json({ items: COMMUNES });
 
-  const user = await requireUser(auth, request);
-  const now = Date.now();
-
-  if (path === "/api/v1/customer/profile" && (method === "GET" || method === "POST")) {
-    return json({ profile: await customerProfile(env.DB, user) });
-  }
-  if (path === "/api/v1/customer/profile" && method === "PATCH") {
-    const input = await bodyJson(request);
-    const displayName = text(input.displayName, 100);
-    const phone = text(input.phoneNumber, 30);
-    const commune = text(input.commune, 80);
-    if (!displayName) throw new HttpError(422, "display_name_required");
-    if (commune && !COMMUNES.includes(commune)) throw new HttpError(422, "invalid_commune");
-    await run(env.DB,
-      "UPDATE users SET display_name = ?, commune = CASE WHEN ? = '' THEN commune ELSE ? END, updated_at_ms = ? WHERE uid = ?",
-      displayName, commune, commune, now, user.id
-    );
-    await run(env.DB,
-      "INSERT INTO user_private (uid, email, phone, address_note, updated_at_ms) VALUES (?, ?, ?, '', ?) ON CONFLICT(uid) DO UPDATE SET email = excluded.email, phone = excluded.phone, updated_at_ms = excluded.updated_at_ms",
-      user.id, user.email, phone, now
-    );
-    return json({ profile: await customerProfile(env.DB, user) });
-  }
-
+  const publicNow = Date.now();
   if (path === "/api/v1/customer/artisans" && method === "GET") {
     const query = text(url.searchParams.get("q"), 100);
     const category = text(url.searchParams.get("categoryId"), 80);
     const commune = text(url.searchParams.get("commune"), 80);
     const rows = await all(env.DB,
       "SELECT id, owner_id, business_name, category_id, commune, covered_communes_json, experience_years, starting_price_dzd, bio, verified, active, rating_avg, reviews_count, completed_jobs, photo_url, account_type, subscription_tier, subscription_status, featured_until_ms FROM artisans WHERE active = 1 AND (? = '' OR category_id = ?) AND (? = '' OR commune = ?) AND (? = '' OR business_name LIKE ? OR bio LIKE ?) ORDER BY CASE WHEN featured_until_ms > ? THEN 1 ELSE 0 END DESC, verified DESC, rating_avg DESC, reviews_count DESC LIMIT 100",
-      category, category, commune, commune, query, "%" + query + "%", "%" + query + "%", now
+      category, category, commune, commune, query, "%" + query + "%", "%" + query + "%", publicNow
     );
     return json({ items: rows });
   }
@@ -220,6 +197,31 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
       artisanId
     );
     return json({ items: rows });
+  }
+
+
+  const user = await requireUser(auth, request);
+  const now = Date.now();
+
+  if (path === "/api/v1/customer/profile" && (method === "GET" || method === "POST")) {
+    return json({ profile: await customerProfile(env.DB, user) });
+  }
+  if (path === "/api/v1/customer/profile" && method === "PATCH") {
+    const input = await bodyJson(request);
+    const displayName = text(input.displayName, 100);
+    const phone = text(input.phoneNumber, 30);
+    const commune = text(input.commune, 80);
+    if (!displayName) throw new HttpError(422, "display_name_required");
+    if (commune && !COMMUNES.includes(commune)) throw new HttpError(422, "invalid_commune");
+    await run(env.DB,
+      "UPDATE users SET display_name = ?, commune = CASE WHEN ? = '' THEN commune ELSE ? END, updated_at_ms = ? WHERE uid = ?",
+      displayName, commune, commune, now, user.id
+    );
+    await run(env.DB,
+      "INSERT INTO user_private (uid, email, phone, address_note, updated_at_ms) VALUES (?, ?, ?, '', ?) ON CONFLICT(uid) DO UPDATE SET email = excluded.email, phone = excluded.phone, updated_at_ms = excluded.updated_at_ms",
+      user.id, user.email, phone, now
+    );
+    return json({ profile: await customerProfile(env.DB, user) });
   }
 
   if (path === "/api/v1/customer/requests" && method === "POST") {
