@@ -25,6 +25,7 @@ No deployment or secret creation has been performed.
 
 - `0001_better_auth.sql` adds Better Auth's own `user`, `session`, `account`, and `verification` tables.
 - `0002_customer_api_indexes.sql` adds indexes for the existing Wissal domain tables.
+- `0003_customer_lifecycle_outbox.sql` records pending reward/public-request lifecycle effects for later Cloudflare app integration.
 
 Both migration files are committed but **have not been applied** to the Cloudflare D1 database. Existing domain tables were inspected read-only. No customer records were inserted or changed.
 
@@ -76,11 +77,11 @@ The full routes are `/api/v1/customer` plus the route in the table.
 
 ## Current limits / next work
 
-1. Connect the customer frontend to these API routes and remove Firebase imports/dependencies from `apps/customer`.
+1. Complete the remaining customer UI flows and review each API response against the app's types; the customer app source and package no longer import Firebase.
 2. Configure and test Better Auth sign-up/sign-in/session handling after the frontend origin and secret are set.
 3. Apply the two D1 migrations only after explicit approval.
 4. Add R2-backed request photo upload after R2 activation is approved.
 5. Add email verification delivery, rate limiting, and integration tests.
-6. Review every API response against the frontend types before release.
+6. Process the lifecycle outbox after the rewards and public-marketplace consumers are migrated to Cloudflare.
 
 No tests, build, lint, deploy, migration application, paid service activation, or production data writes have been run.
