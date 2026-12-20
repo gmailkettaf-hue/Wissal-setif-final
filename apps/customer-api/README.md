@@ -96,6 +96,8 @@ No tests, build, lint, deploy, migration application, paid service activation, o
 - Added D1 migration files for Better Auth tables, domain indexes, and the customer lifecycle outbox.
 - Added customer frontend API client, response normalization, session-aware sign-in/profile/sign-out flow, and moved the customer functions to the new API.
 - Added the customer registration form, password confirmation, minimum password length validation, and Better Auth email/password sign-up request. This is source-only and has not been runtime-tested.
+- Added CustomerWorkspace.tsx and responsive styles, wiring the existing customer functions into the first authenticated workspace: artisan discovery/profile/portfolio/reporting, service request create/list/details, quote actions, completion/review, favorites, and notifications.
+- Added customer-facing removal of saved artisans and per-notification / all-notification read actions.
 - Removed the customer app's Firebase adapter and legacy service module; source search previously returned no Firebase references within `apps/customer`.
 - Added lifecycle outbox writes for request publication and related future integrations. Events remain pending; no consumer is active.
 - Kept request-photo upload unavailable until R2 is explicitly approved.
@@ -113,4 +115,11 @@ No tests, build, lint, deploy, migration application, paid service activation, o
 
 ### Immediate continuation
 
-Continue the source-level audit of customer screen flows, API response shapes, and domain-table compatibility. Runtime checks, migrations, secrets, Worker creation/deployment, and paid services remain gated on explicit approval.
+Wire customer location selection (01-04), finish reviewing source-level API response/type compatibility, and then prepare a separate review of domain-table compatibility before any runtime operations. Runtime checks, migrations, secrets, Worker creation/deployment, and paid services remain gated on explicit approval.
+
+
+### Customer UI source status
+
+- Implemented UI coverage: 01-01, 01-02, 01-03, 01-05 through 01-26 (including the locally implemented category list and local quote comparison).
+- Remaining UI integration: 01-04 customer location permission/selection.
+- These are code-level integrations only. No build, typecheck, browser session, API request, or Cloudflare runtime verification has been performed.
