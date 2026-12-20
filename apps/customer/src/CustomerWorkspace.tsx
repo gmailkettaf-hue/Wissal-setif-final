@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { SETIF_COMMUNES, SERVICE_CATEGORIES } from "./data/setifData";
 import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
+import { createCustomerServiceRequest } from "./functions/01-08-create-service-request";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
 import { markCustomerNotificationRead } from "./functions/01-21-mark-customer-notification-read";
@@ -22,6 +23,13 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [requestTitle, setRequestTitle] = useState("");
+  const [requestDescription, setRequestDescription] = useState("");
+  const [requestCategory, setRequestCategory] = useState(SERVICE_CATEGORIES[0].id);
+  const [requestCommune, setRequestCommune] = useState(SETIF_COMMUNES[0]);
+  const [requestUrgency, setRequestUrgency] = useState<"urgent" | "week" | "flexible">("flexible");
+  const [budgetMin, setBudgetMin] = useState("0");
+  const [budgetMax, setBudgetMax] = useState("0");
 
   async function loadArtisans() {
     setBusy(true); setError("");
@@ -34,6 +42,25 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     setBusy(true); setError("");
     try { setRequests(await listCustomerRequests(userId)); }
     catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الطلبات."); }
+    finally { setBusy(false); }
+  }
+
+  async function createRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await createCustomerServiceRequest(userId, "", {
+        title: requestTitle,
+        description: requestDescription,
+        categoryId: requestCategory,
+        commune: requestCommune,
+        urgency: requestUrgency,
+        budgetMin: Number(budgetMin) || 0,
+        budgetMax: Number(budgetMax) || 0,
+      });
+      setRequestTitle(""); setRequestDescription("");
+      await loadRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر نشر طلب الخدمة."); }
     finally { setBusy(false); }
   }
 
@@ -110,7 +137,20 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     </>}
 
     {tab === "requests" && <>
-      <h2>طلبات الخدمة</h2>
+      <h2>إنشاء طلب خدمة</h2>
+      <form className="request-form" onSubmit={createRequest}>
+        <label>عنوان الطلب<input value={requestTitle} onChange={event => setRequestTitle(event.target.value)} required minLength={4} maxLength={120} /></label>
+        <label>وصف الخدمة<textarea value={requestDescription} onChange={event => setRequestDescription(event.target.value)} required minLength={10} maxLength={1200} rows={3} /></label>
+        <label>التخصص<select value={requestCategory} onChange={event => setRequestCategory(event.target.value)}>{SERVICE_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}</select></label>
+        <label>البلدية<select value={requestCommune} onChange={event => setRequestCommune(event.target.value)}>{SETIF_COMMUNES.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label>درجة الاستعجال<select value={requestUrgency} onChange={event => setRequestUrgency(event.target.value as "urgent" | "week" | "flexible")}><option value="urgent">مستعجل</option><option value="week">خلال أسبوع</option><option value="flexible">غير مستعجل</option></select></label>
+        <div className="budget-fields">
+          <label>الميزانية الدنيا (دج)<input type="number" min="0" value={budgetMin} onChange={event => setBudgetMin(event.target.value)} /></label>
+          <label>الميزانية القصوى (دج)<input type="number" min="0" value={budgetMax} onChange={event => setBudgetMax(event.target.value)} /></label>
+        </div>
+        <button type="submit" disabled={busy}>نشر طلب الخدمة</button>
+      </form>
+      <h2>طلباتي السابقة</h2>
       <div className="workspace-list">{requests.map(item => <article className="workspace-card" key={item.id}>
         <div><strong>{item.title}</strong><p>{item.commune} · {item.categoryId}</p><small>الحالة: {item.status} · العروض: {item.quotesCount}</small></div>
       </article>)}{!busy && requests.length === 0 && <p className="muted">لا توجد طلبات خدمة بعد.</p>}</div>
