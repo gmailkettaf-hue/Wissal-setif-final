@@ -1,8 +1,5 @@
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { customerAuth } from "../firebase";
+import { signInCustomer as signIn } from "../api";
 
-export async function signInCustomer(email: string, password: string) {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail || !password) throw new Error("أدخل البريد الإلكتروني وكلمة المرور.");
-  return signInWithEmailAndPassword(customerAuth, normalizedEmail, password);
+export async function signInCustomer(email: string, password: string): Promise<void> {
+  return signIn(email, password);
 }
