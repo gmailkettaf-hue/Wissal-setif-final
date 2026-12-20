@@ -43,7 +43,7 @@ function makeAuth(env: Env, request: Request) {
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     advanced: {
       defaultCookieAttributes: {
-        sameSite: "none",
+        sameSite: secure ? "none" : "lax",
         secure,
         httpOnly: true
       }
