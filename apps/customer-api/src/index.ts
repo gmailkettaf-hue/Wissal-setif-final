@@ -304,9 +304,12 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
       env.DB.prepare("UPDATE service_quotes SET status = 'accepted', updated_at_ms = ? WHERE id = ? AND request_id = ? AND client_id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM service_requests WHERE id = ? AND accepted_quote_id = ?)")
         .bind(now, quoteId, requestId, user.id, requestId, quoteId),
       env.DB.prepare("UPDATE service_quotes SET status = 'rejected', updated_at_ms = ? WHERE request_id = ? AND client_id = ? AND id <> ? AND status = 'pending' AND EXISTS (SELECT 1 FROM service_requests WHERE id = ? AND accepted_quote_id = ?)")
-        .bind(now, requestId, user.id, quoteId, requestId, quoteId)
+        .bind(now, requestId, user.id, quoteId, requestId, quoteId),
+      env.DB.prepare("INSERT INTO notifications (id, recipient_id, sender_id, sender_name, type, title, body, request_id, conversation_id, is_read, created_at_ms) SELECT ?, ?, ?, client_name, 'quote_accepted', ?, ?, ?, '', 0, ? FROM service_requests WHERE id = ? AND accepted_quote_id = ?")
+        .bind("notif_" + crypto.randomUUID().replace(/-/g, ""), quote.artisan_id, user.id, "تم قبول عرضك للتنفيذ", "وافق العميل على عرضك لطلب: " + requestId, requestId, now, requestId, quoteId)
     ]);
     if (!changed(results[0])) throw new HttpError(409, "request_no_longer_open");
+    await enqueueLifecycleEvent(env.DB, "syncPublicServiceRequest", requestId, user.id);
     return json({ success: true, acceptedQuoteId: quoteId });
   }
 
