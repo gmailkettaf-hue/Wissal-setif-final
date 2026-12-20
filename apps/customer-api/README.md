@@ -1,0 +1,86 @@
+# Wissal Customer API
+
+Standalone Cloudflare Workers backend for the new customer app. It does not use Firebase, Google Cloud, or the legacy `wissal-api` Worker.
+
+## Runtime
+
+- Cloudflare Worker: `wissal-customer-api`
+- Database binding: existing Cloudflare D1 database `wissal-db`
+- Authentication: Better Auth email/password with D1-backed sessions
+- File storage: not configured yet; request-photo uploads return `501` until R2 is approved and enabled.
+
+The Worker is isolated from the existing `wissal-api`. It does not alter or call that Worker.
+
+## Required configuration
+
+Local development defaults are in `wrangler.jsonc`. Before any real deployment, set:
+
+- `API_ORIGIN`: the final HTTPS origin of this Worker.
+- `APP_ORIGIN`: the final HTTPS origin of the customer frontend.
+- `BETTER_AUTH_SECRET`: a strong random secret, stored as a Worker secret (never committed).
+
+No deployment or secret creation has been performed.
+
+## Database migrations
+
+- `0001_better_auth.sql` adds Better Auth's own `user`, `session`, `account`, and `verification` tables.
+- `0002_customer_api_indexes.sql` adds indexes for the existing Wissal domain tables.
+
+Both migration files are committed but **have not been applied** to the Cloudflare D1 database. Existing domain tables were inspected read-only. No customer records were inserted or changed.
+
+## Authentication
+
+Better Auth endpoints are mounted at `/api/auth/*`, including:
+
+- `POST /api/auth/sign-up/email`
+- `POST /api/auth/sign-in/email`
+- `POST /api/auth/sign-out`
+- `GET /api/auth/get-session`
+
+The frontend must send credentialed requests (`credentials: "include"`). Email verification delivery is not configured yet; do not treat email addresses as verified until a mail provider and verification flow are added.
+
+## Customer API
+
+All paths below are prefixed by `/api/v1/customer` and require an authenticated session, except public categories, communes, and `GET /health`.
+
+| Function | Route |
+|---|---|
+| 01-01 Sign in | Better Auth `POST /api/auth/sign-in/email` |
+| 01-02 Ensure profile | `GET/POST /profile` |
+| 01-03 Update profile | `PATCH /profile` |
+| 01-04 Get location | Browser Geolocation; remains client-side |
+| 01-05 Search artisans | `GET /artisans?q=&categoryId=&commune=` |
+| 01-06 List categories | `GET /categories` |
+| 01-07 Artisan profile | `GET /artisans/:artisanId` |
+| 01-08 Create request | `POST /requests` |
+| 01-09 List requests | `GET /requests` |
+| 01-10 Get quotes | `GET /requests/:requestId/quotes` |
+| 01-11 Accept quote | `POST /requests/:requestId/quotes/:quoteId/accept` |
+| 01-12 Cancel request | `POST /requests/:requestId/cancel` |
+| 01-13 Submit review | `POST /requests/:requestId/reviews` |
+| 01-14 Add/remove favorite | `POST/DELETE /favorites/:artisanId` |
+| 01-15 Submit report | `POST /reports` |
+| 01-16 Read notifications | `GET /notifications` |
+| 01-17 Artisan portfolio | `GET /artisans/:artisanId/portfolio` |
+| 01-18 Request details | `GET /requests/:requestId` |
+| 01-19 Sign out | Better Auth `POST /api/auth/sign-out` |
+| 01-20 List favorites | `GET /favorites` |
+| 01-21 Mark notification read | `POST /notifications/:notificationId/read` |
+| 01-22 Mark all read | `POST /notifications/read-all` |
+| 01-23 Compare quotes | `GET /requests/:requestId/quotes/compare` |
+| 01-24 Reject quote | `POST /requests/:requestId/quotes/:quoteId/reject` |
+| 01-25 Confirm completion | `POST /requests/:requestId/complete` |
+| 01-26 List reviewed requests | `GET /reviews/requests` |
+
+The full routes are `/api/v1/customer` plus the route in the table.
+
+## Current limits / next work
+
+1. Connect the customer frontend to these API routes and remove Firebase imports/dependencies from `apps/customer`.
+2. Configure and test Better Auth sign-up/sign-in/session handling after the frontend origin and secret are set.
+3. Apply the two D1 migrations only after explicit approval.
+4. Add R2-backed request photo upload after R2 activation is approved.
+5. Add email verification delivery, rate limiting, and integration tests.
+6. Review every API response against the frontend types before release.
+
+No tests, build, lint, deploy, migration application, paid service activation, or production data writes have been run.
