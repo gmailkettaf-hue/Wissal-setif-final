@@ -1,6 +1,5 @@
-import { signOut } from "firebase/auth";
-import { customerAuth } from "../firebase";
+import { signOutCustomer as signOut } from "../api";
 
-export async function signOutCustomer() {
-  await signOut(customerAuth);
+export async function signOutCustomer(): Promise<void> {
+  await signOut();
 }
