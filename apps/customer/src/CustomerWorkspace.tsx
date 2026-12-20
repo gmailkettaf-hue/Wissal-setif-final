@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { SETIF_COMMUNES, SERVICE_CATEGORIES } from "./data/setifData";
 import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
+import { getCustomerLocation, type CustomerLocation } from "./functions/01-04-get-customer-location";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
 import { createCustomerServiceRequest } from "./functions/01-08-create-service-request";
 import { getCustomerRequestQuotes } from "./functions/01-10-get-request-quotes";
@@ -53,6 +54,21 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [reportingArtisan, setReportingArtisan] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>("other");
   const [reportDetails, setReportDetails] = useState("");
+  const [customerLocation, setCustomerLocation] = useState<CustomerLocation | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  async function detectCustomerLocation() {
+    setLocating(true); setError(""); setNotice("");
+    try {
+      const location = await getCustomerLocation();
+      setCustomerLocation(location);
+      setNotice("تم تحديد موقعك على هذا الجهاز. لم نرسل الإحداثيات إلى الخادم.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحديد موقع العميل.");
+    } finally {
+      setLocating(false);
+    }
+  }
 
   async function loadArtisans() {
     setBusy(true); setError("");
@@ -256,6 +272,11 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
 
     {tab === "discover" && <>
       <h2>اعثر على الحرفي المناسب</h2>
+      <div className="location-panel">
+        <div><strong>موقعك الحالي</strong><p>{customerLocation ? `تم التحديد بدقة تقريبية ${Math.round(customerLocation.accuracy)} متر` : "يمكنك تحديد موقعك للسياق المحلي. لن تُرسل الإحداثيات إلى الخادم."}</p></div>
+        <button type="button" className="secondary compact" onClick={() => void detectCustomerLocation()} disabled={locating}>{locating ? "جارٍ تحديد الموقع..." : customerLocation ? "تحديث الموقع" : "تحديد موقعي"}</button>
+      </div>
+      {customerLocation && <p className="location-coordinates">خط العرض: {customerLocation.latitude.toFixed(5)} · خط الطول: {customerLocation.longitude.toFixed(5)}</p>}
       <form className="search-form" onSubmit={event => { event.preventDefault(); void loadArtisans(); }}>
         <label>ابحث باسم الحرفي أو الخدمة<input value={query} onChange={event => setQuery(event.target.value)} placeholder="مثلاً: سباك، كهربائي..." /></label>
         <label>التخصص<select value={categoryId} onChange={event => setCategoryId(event.target.value)}><option value="all">كل التخصصات</option>{SERVICE_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}</select></label>
