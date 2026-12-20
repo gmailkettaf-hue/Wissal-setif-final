@@ -4,6 +4,8 @@ import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
+import { markCustomerNotificationRead } from "./functions/01-21-mark-customer-notification-read";
+import { markAllCustomerNotificationsRead } from "./functions/01-22-mark-all-customer-notifications-read";
 import { toggleCustomerFavoriteArtisan, removeCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
 import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceRequest } from "./types/wisal";
 
@@ -68,6 +70,16 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إزالة الحرفي من المفضلة."); }
   }
 
+  async function markRead(notificationId: string) {
+    try { await markCustomerNotificationRead(notificationId); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحديث الإشعار."); }
+  }
+
+  async function markAllRead() {
+    try { await markAllCustomerNotificationsRead(userId); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحديث الإشعارات."); }
+  }
+
   return <section className="workspace" dir="rtl">
     <nav className="workspace-nav" aria-label="أقسام حساب العميل">
       <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>اكتشف الحرفيين</button>
@@ -113,9 +125,10 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     </>}
 
     {tab === "notifications" && <>
-      <h2>الإشعارات</h2>
+      <div className="section-heading"><h2>الإشعارات</h2><button type="button" className="secondary compact" onClick={() => void markAllRead()} disabled={unreadCount === 0}>تعليم الكل كمقروء</button></div>
       <div className="workspace-list">{notifications.map(item => <article className="workspace-card" key={item.id}>
         <div><strong>{item.title}</strong><p>{item.body}</p><small>{item.read ? "مقروء" : "غير مقروء"}</small></div>
+        {!item.read && <button type="button" className="secondary compact" onClick={() => void markRead(item.id)}>تعليم كمقروء</button>}
       </article>)}{notifications.length === 0 && <p className="muted">لا توجد إشعارات حالياً.</p>}</div>
     </>}
   </section>;
