@@ -1,14 +1,8 @@
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { db } from '../legacy-services';
-import type { ServiceReview } from '../types/wisal';
+import { customerApi, getCustomerSession } from "../api";
 
-/** Returns a map of request IDs already reviewed by the customer. */
 export async function listCustomerReviewedRequestIds(customerUid: string): Promise<Record<string, boolean>> {
-  const snapshot = await getDocs(query(collection(db, 'reviews'), where('rating', '>=', 1), limit(100)));
-  const result: Record<string, boolean> = {};
-  for (const item of snapshot.docs) {
-    const review = item.data() as ServiceReview;
-    if (review.clientId === customerUid && review.requestId) result[review.requestId] = true;
-  }
-  return result;
+  const user = await getCustomerSession();
+  if (!user || user.id !== customerUid) throw new Error("يرجى تسجيل الدخول إلى حساب العميل.");
+  const result = await customerApi<{ items: Array<{ requestId: string }> }>("/api/v1/customer/reviews/requests");
+  return Object.fromEntries(result.items.map((item) => [item.requestId, true]));
 }
