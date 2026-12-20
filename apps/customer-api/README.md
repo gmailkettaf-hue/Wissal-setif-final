@@ -121,8 +121,8 @@ Wire customer location selection (01-04), finish reviewing source-level API resp
 ### Customer UI source status
 
 - Implemented UI coverage: 01-01, 01-02, 01-03, 01-05 through 01-26 (including the locally implemented category list and local quote comparison).
-- Remaining UI integration: 01-04 customer location permission/selection. It remains intentionally unconnected to request persistence because the current request schema/API has no agreed coordinate fields; no location data is being stored or transmitted.
-- These are code-level integrations only. No build, typecheck, browser session, API request, or Cloudflare runtime verification has been performed.
+- Customer location permission/selection (01-04) is now connected to the customer workspace as an explicit user action. Coordinates and accuracy remain in component memory only; they are not sent to the API or stored because no location fields/geocoding contract has been approved.
+- These are code-level integrations only. No build, typecheck, browser session, customer API request, or Cloudflare Worker runtime verification has been performed.
 - The current workspace is the first connected customer UI pass, not a final visual or accessibility review. API/database field compatibility remains unverified against the live D1 schema.
 
 ### Read-only D1 schema inspection — 2026-12-20
@@ -131,3 +131,13 @@ Wire customer location selection (01-04), finish reviewing source-level API resp
 - The new Better Auth tables (`user`, `session`, `account`, `verification`) and `customer_lifecycle_events` were not present in the inspected schema, consistent with the migrations remaining unapplied.
 - The inspection performed zero writes. No customer rows or existing domain records were read or modified as part of this schema check.
 - This confirms table/column presence only; it does not replace runtime query, auth, or integration testing.
+
+
+### Customer frontend/API source audit — 2026-12-20
+
+- Reviewed the customer function wrappers, response normalizer, domain types, and Worker route handlers against the customer workspace calls.
+- Source-level route matches were confirmed for artisan discovery/profile/portfolio, request create/list/detail/cancel, quote list/compare/accept/reject, service completion/review, favorites, reports, notifications, reviewed-request lookup, and customer profile operations.
+- The Worker derives customer identity and display names from the authenticated Better Auth session/profile for request, review, and report writes; client-supplied display-name fields are not trusted for those records.
+- The API normalizer maps D1 snake_case fields to the customer camelCase models, including timestamps, budget fields, notification read state, and JSON photo/commune arrays.
+- Location detection is deliberately local-only; selecting a device location does not silently infer a commune or transmit precise coordinates.
+- This is a source inspection, not proof that TypeScript compiles or SQL executes successfully. Remaining checks include auth schema/migrations, Better Auth session behavior, browser permissions/CORS/cookies, and end-to-end data flows.
