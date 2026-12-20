@@ -8,6 +8,8 @@ import { acceptCustomerQuote } from "./functions/01-11-accept-quote";
 import { cancelCustomerRequest } from "./functions/01-12-cancel-customer-request";
 import { rejectCustomerRequestQuote } from "./functions/01-24-reject-request-quote";
 import { confirmCustomerServiceCompletion } from "./functions/01-25-confirm-service-completion";
+import { submitCustomerServiceReview } from "./functions/01-13-submit-service-review";
+import { listCustomerReviewedRequestIds } from "./functions/01-26-list-customer-reviewed-requests";
 import { compareCustomerRequestQuotes } from "./functions/01-23-compare-request-quotes";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
@@ -38,6 +40,9 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [budgetMax, setBudgetMax] = useState("0");
   const [selectedRequest, setSelectedRequest] = useState<ServiceRequest | null>(null);
   const [quotes, setQuotes] = useState<ServiceQuote[]>([]);
+  const [reviewedIds, setReviewedIds] = useState<Record<string, boolean>>({});
+  const [reviewRating, setReviewRating] = useState("5");
+  const [reviewComment, setReviewComment] = useState("");
 
   async function loadArtisans() {
     setBusy(true); setError("");
@@ -48,7 +53,10 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
 
   async function loadRequests() {
     setBusy(true); setError("");
-    try { setRequests(await listCustomerRequests(userId)); }
+    try {
+      const [items, reviewed] = await Promise.all([listCustomerRequests(userId), listCustomerReviewedRequestIds(userId)]);
+      setRequests(items); setReviewedIds(reviewed);
+    }
     catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الطلبات."); }
     finally { setBusy(false); }
   }
@@ -119,6 +127,24 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     setBusy(true); setError("");
     try { await confirmCustomerServiceCompletion(selectedRequest.id, userId); await refreshSelectedRequest(); }
     catch (e) { setError(e instanceof Error ? e.message : "تعذر تأكيد إتمام الخدمة."); }
+    finally { setBusy(false); }
+  }
+
+  async function submitReview() {
+    if (!selectedRequest?.acceptedArtisanId) return;
+    setBusy(true); setError("");
+    try {
+      await submitCustomerServiceReview({
+        requestId: selectedRequest.id,
+        artisanId: selectedRequest.acceptedArtisanId,
+        customerUid: userId,
+        customerName: "",
+        rating: Number(reviewRating),
+        comment: reviewComment,
+      });
+      setReviewComment("");
+      await loadRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال التقييم."); }
     finally { setBusy(false); }
   }
 
@@ -218,6 +244,12 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
         <small>الحالة: {selectedRequest.status}</small>
         {selectedRequest.status === "open" && <button type="button" className="secondary" onClick={() => void cancelRequest()} disabled={busy}>إلغاء الطلب</button>}
         {selectedRequest.status === "in_progress" && <button type="button" onClick={() => void completeRequest()} disabled={busy}>تأكيد إتمام الخدمة</button>}
+        {selectedRequest.status === "completed" && selectedRequest.acceptedArtisanId && !reviewedIds[selectedRequest.id] && <div className="review-form">
+          <h3>تقييم الخدمة</h3>
+          <label>التقييم<select value={reviewRating} onChange={event => setReviewRating(event.target.value)}><option value="5">5 - ممتاز</option><option value="4">4 - جيد جداً</option><option value="3">3 - جيد</option><option value="2">2 - مقبول</option><option value="1">1 - ضعيف</option></select></label>
+          <label>تعليقك<textarea value={reviewComment} onChange={event => setReviewComment(event.target.value)} rows={3} minLength={4} maxLength={600} placeholder="اكتب تجربتك مع الحرفي..." /></label>
+          <button type="button" onClick={() => void submitReview()} disabled={busy || reviewComment.trim().length < 4}>إرسال التقييم</button>
+        </div>}
         <h3>عروض الحرفيين</h3>
         <div className="workspace-list">{quotes.map(quote => <article className="workspace-card" key={quote.id}>
           <div><strong>{quote.artisanName || "حرفي"}</strong><p>{quote.priceDzd} دج · {quote.estimatedDuration || "المدة غير محددة"}</p><small>{quote.message}</small></div>
