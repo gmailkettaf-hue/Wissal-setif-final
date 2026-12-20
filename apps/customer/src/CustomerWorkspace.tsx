@@ -4,6 +4,7 @@ import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
 import { createCustomerServiceRequest } from "./functions/01-08-create-service-request";
 import { getCustomerRequestQuotes } from "./functions/01-10-get-request-quotes";
+import { getCustomerRequestDetails } from "./functions/01-18-get-request-details";
 import { acceptCustomerQuote } from "./functions/01-11-accept-quote";
 import { cancelCustomerRequest } from "./functions/01-12-cancel-customer-request";
 import { rejectCustomerRequestQuote } from "./functions/01-24-reject-request-quote";
@@ -34,6 +35,7 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [requestTitle, setRequestTitle] = useState("");
   const [requestDescription, setRequestDescription] = useState("");
   const [requestCategory, setRequestCategory] = useState(SERVICE_CATEGORIES[0].id);
@@ -113,15 +115,19 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
         details: reportDetails,
       });
       setReportingArtisan(false); setReportDetails("");
-      setError("تم إرسال البلاغ للمراجعة.");
+      setNotice("تم إرسال البلاغ للمراجعة.");
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إرسال البلاغ."); }
     finally { setBusy(false); }
   }
 
   async function openRequest(item: ServiceRequest) {
-    setSelectedRequest(item);
     setBusy(true); setError("");
-    try { setQuotes(compareCustomerRequestQuotes(await getCustomerRequestQuotes(item.id))); }
+    try {
+      const details = await getCustomerRequestDetails(item.id);
+      if (!details) throw new Error("request_not_found");
+      setSelectedRequest(details);
+      setQuotes(compareCustomerRequestQuotes(await getCustomerRequestQuotes(item.id)));
+    }
     catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل عروض الطلب."); setQuotes([]); }
     finally { setBusy(false); }
   }
@@ -193,7 +199,10 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     finally { setBusy(false); }
   }
 
-  useEffect(() => { void loadArtisans(); }, []);
+  useEffect(() => {
+    void loadArtisans();
+    void listCustomerFavoriteArtisans(userId).then(setFavorites).catch(() => undefined);
+  }, [userId]);
   useEffect(() => {
     if (tab === "requests") void loadRequests();
     if (tab === "favorites") void loadFavorites();
@@ -238,6 +247,7 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     </nav>
 
     {error && <p className="message error" role="alert">{error}</p>}
+    {notice && <p className="message" role="status">{notice}</p>}
     {busy && <p className="muted" role="status">جارٍ التحميل...</p>}
 
     {tab === "discover" && <>
@@ -252,7 +262,7 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
         {artisans.map(artisan => <article className="workspace-card" key={artisan.id}>
           <div><strong>{artisan.businessName}</strong><p>{artisan.commune} · {SERVICE_CATEGORIES.find(item => item.id === artisan.categoryId)?.nameAr || artisan.categoryId}</p>
           <small>{artisan.verified ? "حرفي موثّق" : "حساب حرفي"} · التقييم {Number(artisan.ratingAvg || 0).toFixed(1)} ({artisan.reviewsCount || 0})</small></div>
-          <div className="card-actions"><button type="button" className="secondary compact" onClick={() => void openArtisan(artisan.id)}>عرض الملف</button><button type="button" className="secondary compact" onClick={() => void toggleFavorite(artisan)}>إضافة للمفضلة</button></div>
+          <div className="card-actions"><button type="button" className="secondary compact" onClick={() => void openArtisan(artisan.id)}>عرض الملف</button><button type="button" className="secondary compact" onClick={() => void toggleFavorite(artisan)}>{favorites.some(item => item.artisanId === artisan.id) ? "إزالة من المفضلة" : "إضافة للمفضلة"}</button></div>
         </article>)}
         {!busy && artisans.length === 0 && <p className="muted">لا توجد نتائج مطابقة حالياً.</p>}
       </div>
