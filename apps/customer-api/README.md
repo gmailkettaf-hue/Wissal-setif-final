@@ -77,7 +77,7 @@ The full routes are `/api/v1/customer` plus the route in the table.
 
 ## Current limits / next work
 
-1. Add the customer registration screen (the API sign-up endpoint exists), then finish the remaining customer UI flows and review each API response against the app's types; the customer app source and package no longer import Firebase.
+1. The customer registration screen and sign-up client have now been added. Continue reviewing the remaining customer UI flows and each API response against the app's types; the customer app source and package no longer import Firebase.
 2. Configure and test Better Auth sign-up/sign-in/session handling after the frontend origin and secret are set.
 3. Apply all three D1 migrations only after explicit approval.
 4. Add R2-backed request photo upload after R2 activation is approved.
@@ -95,6 +95,7 @@ No tests, build, lint, deploy, migration application, paid service activation, o
 - Added customer API routes covering the 26 customer function entries listed above.
 - Added D1 migration files for Better Auth tables, domain indexes, and the customer lifecycle outbox.
 - Added customer frontend API client, response normalization, session-aware sign-in/profile/sign-out flow, and moved the customer functions to the new API.
+- Added the customer registration form, password confirmation, minimum password length validation, and Better Auth email/password sign-up request. This is source-only and has not been runtime-tested.
 - Removed the customer app's Firebase adapter and legacy service module; source search previously returned no Firebase references within `apps/customer`.
 - Added lifecycle outbox writes for request publication and related future integrations. Events remain pending; no consumer is active.
 - Kept request-photo upload unavailable until R2 is explicitly approved.
@@ -112,4 +113,4 @@ No tests, build, lint, deploy, migration application, paid service activation, o
 
 ### Immediate continuation
 
-Complete the customer registration UI and client sign-up call, then review the customer screen flows and API/type compatibility from source only. Runtime checks, migrations, secrets, Worker creation/deployment, and paid services remain gated on explicit approval.
+Continue the source-level audit of customer screen flows, API response shapes, and domain-table compatibility. Runtime checks, migrations, secrets, Worker creation/deployment, and paid services remain gated on explicit approval.
