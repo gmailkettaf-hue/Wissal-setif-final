@@ -21,20 +21,22 @@ export default function CustomerApp() {
 
   async function refreshSession() {
     setAuthReady(false);
-    const nextUser = await getCustomerSession();
-    setUser(nextUser);
-    setAuthReady(true);
-    if (!nextUser) {
-      setName("");
-      setPhone("");
-      setProfileLoading(false);
-      return;
-    }
-    setProfileLoading(true);
     try {
+      const nextUser = await getCustomerSession();
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setName("");
+        setPhone("");
+        return;
+      }
+      setProfileLoading(true);
       const profile = await ensureCustomerProfile(nextUser) as CustomerProfile;
       setName(profile.displayName || nextUser.name || "");
       setPhone(profile.phoneNumber || "");
+    } catch (error) {
+      setAuthReady(true);
+      throw error;
     } finally {
       setProfileLoading(false);
     }
