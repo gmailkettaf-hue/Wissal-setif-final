@@ -121,5 +121,6 @@ Wire customer location selection (01-04), finish reviewing source-level API resp
 ### Customer UI source status
 
 - Implemented UI coverage: 01-01, 01-02, 01-03, 01-05 through 01-26 (including the locally implemented category list and local quote comparison).
-- Remaining UI integration: 01-04 customer location permission/selection.
+- Remaining UI integration: 01-04 customer location permission/selection. It remains intentionally unconnected to request persistence because the current request schema/API has no agreed coordinate fields; no location data is being stored or transmitted.
 - These are code-level integrations only. No build, typecheck, browser session, API request, or Cloudflare runtime verification has been performed.
+- The current workspace is the first connected customer UI pass, not a final visual or accessibility review. API/database field compatibility remains unverified against the live D1 schema.
