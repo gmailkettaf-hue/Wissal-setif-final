@@ -143,8 +143,8 @@ function assertValidRequest(input: Row) {
   const categoryId = text(input.categoryId, 80);
   const commune = text(input.commune, 80);
   const urgency = text(input.urgency, 20);
-  const budgetMin = Math.max(0, integer(input.budgetMinDzd));
-  const budgetMax = Math.max(0, integer(input.budgetMaxDzd));
+  const budgetMin = Math.max(0, integer(input.budgetMinDzd ?? input.budgetMin));
+  const budgetMax = Math.max(0, integer(input.budgetMaxDzd ?? input.budgetMax));
   if (!title || !description || !categoryId || !commune) throw new HttpError(422, "request_fields_required");
   if (!["urgent", "week", "flexible"].includes(urgency)) throw new HttpError(422, "invalid_urgency");
   if (!COMMUNES.includes(commune)) throw new HttpError(422, "invalid_commune");
@@ -153,6 +153,13 @@ function assertValidRequest(input: Row) {
   const photos = Array.isArray(input.photos) ? input.photos : [];
   if (photos.length) throw new HttpError(501, "photo_upload_unavailable_until_R2_is_enabled");
   return { title, description, categoryId, commune, urgency, budgetMin, budgetMax, preferredArtisanId: text(input.preferredArtisanId, 100) || null };
+}
+
+async function enqueueLifecycleEvent(db: D1Database, eventType: string, documentId: string, actorId: string) {
+  await run(db,
+    "INSERT INTO customer_lifecycle_events (id, event_type, document_id, actor_id, status, created_at_ms) VALUES (?, ?, ?, ?, 'pending', ?)",
+    "evt_" + crypto.randomUUID().replace(/-/g, ""), eventType, documentId, actorId, Date.now()
+  );
 }
 
 async function handleApi(request: Request, env: Env, auth: ReturnType<typeof makeAuth>): Promise<Response> {
@@ -228,6 +235,10 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
     const input = await bodyJson(request);
     const data = assertValidRequest(input);
     const profile = await customerProfile(env.DB, user);
+    if (data.preferredArtisanId) {
+      const preferred = await first(env.DB, "SELECT id FROM artisans WHERE id = ? AND active = 1", data.preferredArtisanId);
+      if (!preferred) throw new HttpError(422, "preferred_artisan_unavailable");
+    }
     const id = "req_" + crypto.randomUUID().replace(/-/g, "");
     await run(env.DB,
       "INSERT INTO service_requests (id, client_id, client_name, title, description, category_id, commune, urgency, budget_min_dzd, budget_max_dzd, status, quotes_count, accepted_quote_id, accepted_artisan_id, photos_json, preferred_artisan_id, public_marketplace, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 0, '', '', '[]', ?, ?, ?, ?)",
@@ -235,6 +246,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
       data.categoryId, data.commune, data.urgency, data.budgetMin, data.budgetMax,
       data.preferredArtisanId, data.preferredArtisanId ? 0 : 1, now, now
     );
+    await enqueueLifecycleEvent(env.DB, "syncPublicServiceRequest", id, user.id);
     return json({ requestId: id }, 201);
   }
 
@@ -264,6 +276,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
       now, decodeURIComponent(requestCancelMatch[1]), user.id
     );
     if (!changed(result)) throw new HttpError(409, "request_not_open_or_not_owned");
+    await enqueueLifecycleEvent(env.DB, "syncPublicServiceRequest", decodeURIComponent(requestCancelMatch[1]), user.id);
     return json({ success: true });
   }
 
@@ -285,7 +298,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
     const owned = await first(env.DB, "SELECT id FROM service_requests WHERE id = ? AND client_id = ?", requestId, user.id);
     if (!owned) throw new HttpError(404, "request_not_found");
     const rows = await all(env.DB,
-      "SELECT q.*, a.rating_avg, a.reviews_count, a.verified, a.photo_url FROM service_quotes q LEFT JOIN artisans a ON a.id = q.artisan_id WHERE q.request_id = ? AND q.client_id = ? ORDER BY q.price_dzd ASC, a.rating_avg DESC",
+      "SELECT q.*, a.rating_avg, a.reviews_count, a.verified, a.photo_url FROM service_quotes q LEFT JOIN artisans a ON a.id = q.artisan_id WHERE q.request_id = ? AND q.client_id = ? ORDER BY CASE WHEN q.status = 'accepted' THEN 0 ELSE 1 END, q.price_dzd ASC, a.rating_avg DESC",
       requestId, user.id
     );
     return json({ items: rows });
@@ -350,6 +363,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
       "UPDATE artisans SET rating_avg = (SELECT AVG(rating) FROM reviews WHERE artisan_id = ?), reviews_count = (SELECT COUNT(*) FROM reviews WHERE artisan_id = ?), last_review_request_id = ?, updated_at_ms = ? WHERE id = ?",
       artisanId, artisanId, requestId, now, artisanId
     );
+    await enqueueLifecycleEvent(env.DB, "rewardVerifiedReview", requestId, user.id);
     return json({ success: true, reviewId }, 201);
   }
 
@@ -365,12 +379,14 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
         .bind(requestId, now, item.accepted_artisan_id, requestId, requestId, item.accepted_artisan_id)
     ]);
     if (!changed(results[0])) throw new HttpError(409, "request_completion_conflict");
+    await enqueueLifecycleEvent(env.DB, "rewardCompletedService", requestId, user.id);
+    await enqueueLifecycleEvent(env.DB, "syncPublicServiceRequest", requestId, user.id);
     return json({ success: true });
   }
 
   if (path === "/api/v1/customer/favorites" && method === "GET") {
     const rows = await all(env.DB,
-      "SELECT a.id, a.business_name, a.category_id, a.commune, a.photo_url, a.rating_avg, a.reviews_count, a.verified FROM favorites f JOIN artisans a ON a.id = f.artisan_id WHERE f.user_id = ? ORDER BY f.created_at_ms DESC",
+      "SELECT a.id, f.user_id, f.artisan_id, f.created_at_ms, a.business_name, a.category_id, a.commune, a.photo_url, a.rating_avg, a.reviews_count, a.verified FROM favorites f JOIN artisans a ON a.id = f.artisan_id WHERE f.user_id = ? ORDER BY f.created_at_ms DESC",
       user.id
     );
     return json({ items: rows });
@@ -389,6 +405,8 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
     if (!changed(result)) {
       const existing = await first(env.DB, "SELECT artisan_id FROM favorites WHERE user_id = ? AND artisan_id = ?", user.id, artisanId);
       if (!existing) throw new HttpError(404, "active_artisan_not_found");
+    } else {
+      await enqueueLifecycleEvent(env.DB, "rewardFavoriteAdded", artisanId, user.id);
     }
     return json({ success: true });
   }
@@ -400,7 +418,7 @@ async function handleApi(request: Request, env: Env, auth: ReturnType<typeof mak
     const targetTitle = text(input.targetTitle, 160);
     const reason = text(input.reason, 120);
     const details = text(input.details, 2000);
-    if (!["artisan", "request", "review", "user"].includes(targetType) || !targetId || !reason) {
+    if (!["artisan", "request", "review", "user", "reel", "job_offer"].includes(targetType) || !targetId || !reason) {
       throw new HttpError(422, "invalid_report");
     }
     const profile = await customerProfile(env.DB, user);
