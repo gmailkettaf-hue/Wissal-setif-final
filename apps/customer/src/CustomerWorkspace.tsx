@@ -4,7 +4,7 @@ import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
-import { toggleCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
+import { toggleCustomerFavoriteArtisan, removeCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
 import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceRequest } from "./types/wisal";
 
 type Tab = "discover" | "requests" | "favorites" | "notifications";
@@ -61,6 +61,13 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحديث المفضلة."); }
   }
 
+  async function removeFavorite(artisanId: string) {
+    try {
+      await removeCustomerFavoriteArtisan(userId, artisanId);
+      await loadFavorites();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إزالة الحرفي من المفضلة."); }
+  }
+
   return <section className="workspace" dir="rtl">
     <nav className="workspace-nav" aria-label="أقسام حساب العميل">
       <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>اكتشف الحرفيين</button>
@@ -101,7 +108,7 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
       <h2>الحرفيون المفضلون</h2>
       <div className="workspace-list">{favorites.map(item => <article className="workspace-card" key={item.artisanId}>
         <div><strong>{item.businessName}</strong><p>{item.commune} · {item.categoryId}</p></div>
-        <button type="button" className="secondary compact" onClick={() => void loadFavorites()}>تحديث</button>
+        <button type="button" className="secondary compact" onClick={() => void removeFavorite(item.artisanId)}>إزالة</button>
       </article>)}{!busy && favorites.length === 0 && <p className="muted">لم تضف أي حرفي إلى المفضلة بعد.</p>}</div>
     </>}
 
