@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wissal-customer-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wissal-db",
+      "database_id": "5914bb8f-f1fe-4201-b985-b315b39ae46d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "API_ORIGIN": "SET_BEFORE_LOCAL_OR_DEPLOY",
+    "APP_ORIGIN": "SET_BEFORE_LOCAL_OR_DEPLOY"
+  }
+}
