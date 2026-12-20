@@ -19,3 +19,10 @@
 .compact{width:auto;margin:0;padding:8px 10px;font-size:12px;white-space:nowrap}
 .message.error{background:#fff1f0;color:#a3332d}
 @media(max-width:640px){.workspace{width:calc(100% - 24px);padding:16px}.search-form{grid-template-columns:1fr 1fr}.search-form label:first-child{grid-column:1/-1}.search-form button{grid-column:1/-1}.workspace-card{align-items:flex-start;flex-direction:column}.compact{width:100%}}
+
+.request-form{display:grid;gap:12px;margin:12px 0 24px}
+.request-form input,.request-form select,.request-form textarea{width:100%;font:inherit;font-size:13px;padding:10px;border:1px solid #d8e3df;border-radius:10px;background:white}
+.request-form textarea{resize:vertical;min-height:84px}
+.budget-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.section-heading h2{margin:18px 0 14px}
