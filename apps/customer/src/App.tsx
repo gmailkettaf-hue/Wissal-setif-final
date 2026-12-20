@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { customerAuth, customerDb, customerProfilesCollection } from "./firebase";
+import { getCustomerSession, type CustomerAuthUser } from "./api";
 import { signInCustomer } from "./functions/01-01-sign-in";
 import { ensureCustomerProfile } from "./functions/01-02-ensure-customer-profile";
 import { updateCustomerProfile } from "./functions/01-03-update-customer-profile";
 import { signOutCustomer } from "./functions/01-19-sign-out";
 
+type CustomerProfile = { displayName?: string; phoneNumber?: string };
+
 export default function CustomerApp() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<CustomerAuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [name, setName] = useState("");
@@ -19,42 +19,52 @@ export default function CustomerApp() {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("success");
 
+  async function refreshSession() {
+    setAuthReady(false);
+    const nextUser = await getCustomerSession();
+    setUser(nextUser);
+    setAuthReady(true);
+    if (!nextUser) {
+      setName("");
+      setPhone("");
+      setProfileLoading(false);
+      return;
+    }
+    setProfileLoading(true);
+    try {
+      const profile = await ensureCustomerProfile(nextUser) as CustomerProfile;
+      setName(profile.displayName || nextUser.name || "");
+      setPhone(profile.phoneNumber || "");
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
-    const unsubscribe = onAuthStateChanged(customerAuth, async (nextUser) => {
-      if (!active) return;
-      setUser(nextUser);
-      setMessage("");
-      setAuthReady(true);
-
-      if (!nextUser) {
-        setName("");
-        setPhone("");
-        setProfileLoading(false);
-        return;
-      }
-
-      setProfileLoading(true);
+    void (async () => {
       try {
-        await ensureCustomerProfile(nextUser);
-        const profile = await getDoc(doc(customerDb, customerProfilesCollection, nextUser.uid));
-        if (!active || customerAuth.currentUser?.uid !== nextUser.uid) return;
-        setName(profile.data()?.displayName ?? nextUser.displayName ?? "");
-        setPhone(profile.data()?.phoneNumber ?? nextUser.phoneNumber ?? "");
+        const nextUser = await getCustomerSession();
+        if (!active) return;
+        setUser(nextUser);
+        setAuthReady(true);
+        if (!nextUser) return;
+        setProfileLoading(true);
+        const profile = await ensureCustomerProfile(nextUser) as CustomerProfile;
+        if (!active) return;
+        setName(profile.displayName || nextUser.name || "");
+        setPhone(profile.phoneNumber || "");
       } catch (error) {
         if (active) {
-          setMessage(error instanceof Error ? error.message : "تعذر تحميل الملف الشخصي.");
+          setMessage(error instanceof Error ? error.message : "تعذر تحميل الحساب.");
           setMessageType("error");
+          setAuthReady(true);
         }
       } finally {
-        if (active && customerAuth.currentUser?.uid === nextUser.uid) setProfileLoading(false);
+        if (active) setProfileLoading(false);
       }
-    });
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
+    })();
+    return () => { active = false; };
   }, []);
 
   async function handleSignIn(event: FormEvent<HTMLFormElement>) {
@@ -64,6 +74,7 @@ export default function CustomerApp() {
     try {
       await signInCustomer(email, password);
       setPassword("");
+      await refreshSession();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر تسجيل الدخول.");
       setMessageType("error");
@@ -78,7 +89,7 @@ export default function CustomerApp() {
     setBusy(true);
     setMessage("");
     try {
-      await updateCustomerProfile(user.uid, { displayName: name, phoneNumber: phone });
+      await updateCustomerProfile(user.id, { displayName: name, phoneNumber: phone });
       setMessage("تم تحديث بياناتك بنجاح.");
       setMessageType("success");
     } catch (error) {
@@ -94,6 +105,9 @@ export default function CustomerApp() {
     setMessage("");
     try {
       await signOutCustomer();
+      setUser(null);
+      setName("");
+      setPhone("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر تسجيل الخروج.");
       setMessageType("error");
