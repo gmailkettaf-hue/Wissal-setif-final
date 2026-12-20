@@ -4,6 +4,7 @@ import { signInCustomer } from "./functions/01-01-sign-in";
 import { ensureCustomerProfile } from "./functions/01-02-ensure-customer-profile";
 import { updateCustomerProfile } from "./functions/01-03-update-customer-profile";
 import { signOutCustomer } from "./functions/01-19-sign-out";
+import CustomerWorkspace from "./CustomerWorkspace";
 
 type CustomerProfile = { displayName?: string; phoneNumber?: string };
 
@@ -173,6 +174,7 @@ export default function CustomerApp() {
       </>}
       {message && <p className={`message ${messageType}`} role={messageType === "error" ? "alert" : "status"}>{message}</p>}
     </section>
+    {user && authReady && <CustomerWorkspace userId={user.id} />}
     <footer>وصال — منصة الخدمات والحرفيين</footer>
   </main>;
 }
