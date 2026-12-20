@@ -3,12 +3,18 @@ import { SETIF_COMMUNES, SERVICE_CATEGORIES } from "./data/setifData";
 import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
 import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
 import { createCustomerServiceRequest } from "./functions/01-08-create-service-request";
+import { getCustomerRequestQuotes } from "./functions/01-10-get-request-quotes";
+import { acceptCustomerQuote } from "./functions/01-11-accept-quote";
+import { cancelCustomerRequest } from "./functions/01-12-cancel-customer-request";
+import { rejectCustomerRequestQuote } from "./functions/01-24-reject-request-quote";
+import { confirmCustomerServiceCompletion } from "./functions/01-25-confirm-service-completion";
+import { compareCustomerRequestQuotes } from "./functions/01-23-compare-request-quotes";
 import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
 import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
 import { markCustomerNotificationRead } from "./functions/01-21-mark-customer-notification-read";
 import { markAllCustomerNotificationsRead } from "./functions/01-22-mark-all-customer-notifications-read";
 import { toggleCustomerFavoriteArtisan, removeCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
-import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceRequest } from "./types/wisal";
+import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceQuote, ServiceRequest } from "./types/wisal";
 
 type Tab = "discover" | "requests" | "favorites" | "notifications";
 
@@ -30,6 +36,8 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
   const [requestUrgency, setRequestUrgency] = useState<"urgent" | "week" | "flexible">("flexible");
   const [budgetMin, setBudgetMin] = useState("0");
   const [budgetMax, setBudgetMax] = useState("0");
+  const [selectedRequest, setSelectedRequest] = useState<ServiceRequest | null>(null);
+  const [quotes, setQuotes] = useState<ServiceQuote[]>([]);
 
   async function loadArtisans() {
     setBusy(true); setError("");
@@ -61,6 +69,56 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
       setRequestTitle(""); setRequestDescription("");
       await loadRequests();
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر نشر طلب الخدمة."); }
+    finally { setBusy(false); }
+  }
+
+  async function openRequest(item: ServiceRequest) {
+    setSelectedRequest(item);
+    setBusy(true); setError("");
+    try { setQuotes(compareCustomerRequestQuotes(await getCustomerRequestQuotes(item.id))); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل عروض الطلب."); setQuotes([]); }
+    finally { setBusy(false); }
+  }
+
+  async function refreshSelectedRequest() {
+    if (!selectedRequest) return;
+    await loadRequests();
+    const updated = await listCustomerRequests(userId);
+    const current = updated.find(item => item.id === selectedRequest.id) || selectedRequest;
+    setSelectedRequest(current);
+    try { setQuotes(compareCustomerRequestQuotes(await getCustomerRequestQuotes(current.id))); }
+    catch { setQuotes([]); }
+  }
+
+  async function acceptQuote(quote: ServiceQuote) {
+    if (!selectedRequest) return;
+    setBusy(true); setError("");
+    try { await acceptCustomerQuote(selectedRequest, quote); await refreshSelectedRequest(); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر قبول العرض."); }
+    finally { setBusy(false); }
+  }
+
+  async function rejectQuote(quoteId: string) {
+    if (!selectedRequest) return;
+    setBusy(true); setError("");
+    try { await rejectCustomerRequestQuote(selectedRequest.id, quoteId); await refreshSelectedRequest(); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر رفض العرض."); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelRequest() {
+    if (!selectedRequest) return;
+    setBusy(true); setError("");
+    try { await cancelCustomerRequest(selectedRequest.id, userId); await refreshSelectedRequest(); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر إلغاء الطلب."); }
+    finally { setBusy(false); }
+  }
+
+  async function completeRequest() {
+    if (!selectedRequest) return;
+    setBusy(true); setError("");
+    try { await confirmCustomerServiceCompletion(selectedRequest.id, userId); await refreshSelectedRequest(); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تأكيد إتمام الخدمة."); }
     finally { setBusy(false); }
   }
 
@@ -152,8 +210,21 @@ export default function CustomerWorkspace({ userId }: { userId: string }) {
       </form>
       <h2>طلباتي السابقة</h2>
       <div className="workspace-list">{requests.map(item => <article className="workspace-card" key={item.id}>
-        <div><strong>{item.title}</strong><p>{item.commune} · {item.categoryId}</p><small>الحالة: {item.status} · العروض: {item.quotesCount}</small></div>
+        <button type="button" className="request-open" onClick={() => void openRequest(item)}><strong>{item.title}</strong><p>{item.commune} · {item.categoryId}</p><small>الحالة: {item.status} · العروض: {item.quotesCount}</small></button>
       </article>)}{!busy && requests.length === 0 && <p className="muted">لا توجد طلبات خدمة بعد.</p>}</div>
+      {selectedRequest && <section className="request-detail">
+        <div className="section-heading"><h2>{selectedRequest.title}</h2><button type="button" className="secondary compact" onClick={() => { setSelectedRequest(null); setQuotes([]); }}>إغلاق التفاصيل</button></div>
+        <p>{selectedRequest.description}</p>
+        <small>الحالة: {selectedRequest.status}</small>
+        {selectedRequest.status === "open" && <button type="button" className="secondary" onClick={() => void cancelRequest()} disabled={busy}>إلغاء الطلب</button>}
+        {selectedRequest.status === "in_progress" && <button type="button" onClick={() => void completeRequest()} disabled={busy}>تأكيد إتمام الخدمة</button>}
+        <h3>عروض الحرفيين</h3>
+        <div className="workspace-list">{quotes.map(quote => <article className="workspace-card" key={quote.id}>
+          <div><strong>{quote.artisanName || "حرفي"}</strong><p>{quote.priceDzd} دج · {quote.estimatedDuration || "المدة غير محددة"}</p><small>{quote.message}</small></div>
+          {selectedRequest.status === "open" && quote.status === "pending" && <div className="quote-actions"><button type="button" onClick={() => void acceptQuote(quote)} disabled={busy}>قبول</button><button type="button" className="secondary compact" onClick={() => void rejectQuote(quote.id)} disabled={busy}>رفض</button></div>}
+          {quote.status !== "pending" && <small>{quote.status === "accepted" ? "تم القبول" : "مرفوض"}</small>}
+        </article>)}{quotes.length === 0 && <p className="muted">لم تصل عروض لهذا الطلب بعد.</p>}</div>
+      </section>}
     </>}
 
     {tab === "favorites" && <>
