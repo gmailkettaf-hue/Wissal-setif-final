@@ -77,6 +77,18 @@ export async function signInCustomer(email: string, password: string): Promise<v
   });
 }
 
+export async function signUpCustomer(name: string, email: string, password: string): Promise<void> {
+  const normalizedName = name.trim();
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedName) throw new Error("أدخل اسمك الكامل.");
+  if (!normalizedEmail || !password) throw new Error("أدخل البريد الإلكتروني وكلمة المرور.");
+  if (password.length < 8) throw new Error("يجب ألا تقل كلمة المرور عن 8 أحرف.");
+  await customerApi("/api/auth/sign-up/email", {
+    method: "POST",
+    body: JSON.stringify({ name: normalizedName, email: normalizedEmail, password }),
+  });
+}
+
 export async function signOutCustomer(): Promise<void> {
   await customerApi("/api/auth/sign-out", { method: "POST", body: JSON.stringify({}) });
 }
