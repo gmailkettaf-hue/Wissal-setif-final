@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useState } from "react";
+import { SETIF_COMMUNES, SERVICE_CATEGORIES } from "./data/setifData";
+import { searchCustomerArtisans } from "./functions/01-05-search-artisans";
+import { listCustomerRequests } from "./functions/01-09-list-customer-requests";
+import { listCustomerFavoriteArtisans } from "./functions/01-20-list-favorite-artisans";
+import { subscribeToCustomerNotifications } from "./functions/01-16-read-customer-notifications";
+import { toggleCustomerFavoriteArtisan } from "./functions/01-14-manage-favorite-artisans";
+import type { AppNotification, ArtisanProfile, FavoriteArtisan, ServiceRequest } from "./types/wisal";
+
+type Tab = "discover" | "requests" | "favorites" | "notifications";
+
+export default function CustomerWorkspace({ userId }: { userId: string }) {
+  const [tab, setTab] = useState<Tab>("discover");
+  const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
+  const [commune, setCommune] = useState("all");
+  const [artisans, setArtisans] = useState<ArtisanProfile[]>([]);
+  const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteArtisan[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function loadArtisans() {
+    setBusy(true); setError("");
+    try { setArtisans(await searchCustomerArtisans({ queryText: query, categoryId, commune })); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الحرفيين."); }
+    finally { setBusy(false); }
+  }
+
+  async function loadRequests() {
+    setBusy(true); setError("");
+    try { setRequests(await listCustomerRequests(userId)); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الطلبات."); }
+    finally { setBusy(false); }
+  }
+
+  async function loadFavorites() {
+    setBusy(true); setError("");
+    try { setFavorites(await listCustomerFavoriteArtisans(userId)); }
+    catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل المفضلة."); }
+    finally { setBusy(false); }
+  }
+
+  useEffect(() => { void loadArtisans(); }, []);
+  useEffect(() => {
+    if (tab === "requests") void loadRequests();
+    if (tab === "favorites") void loadFavorites();
+    if (tab === "notifications") {
+      return subscribeToCustomerNotifications(userId, setNotifications);
+    }
+  }, [tab, userId]);
+
+  const unreadCount = useMemo(() => notifications.filter(item => !item.read).length, [notifications]);
+
+  async function toggleFavorite(artisan: ArtisanProfile) {
+    const saved = favorites.some(item => item.artisanId === artisan.id);
+    try {
+      await toggleCustomerFavoriteArtisan(userId, artisan, saved);
+      await loadFavorites();
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحديث المفضلة."); }
+  }
+
+  return <section className="workspace" dir="rtl">
+    <nav className="workspace-nav" aria-label="أقسام حساب العميل">
+      <button className={tab === "discover" ? "active" : ""} onClick={() => setTab("discover")}>اكتشف الحرفيين</button>
+      <button className={tab === "requests" ? "active" : ""} onClick={() => setTab("requests")}>طلباتي</button>
+      <button className={tab === "favorites" ? "active" : ""} onClick={() => setTab("favorites")}>المفضلة</button>
+      <button className={tab === "notifications" ? "active" : ""} onClick={() => setTab("notifications")}>الإشعارات{unreadCount > 0 ? ` (${unreadCount})` : ""}</button>
+    </nav>
+
+    {error && <p className="message error" role="alert">{error}</p>}
+    {busy && <p className="muted" role="status">جارٍ التحميل...</p>}
+
+    {tab === "discover" && <>
+      <h2>اعثر على الحرفي المناسب</h2>
+      <form className="search-form" onSubmit={event => { event.preventDefault(); void loadArtisans(); }}>
+        <label>ابحث باسم الحرفي أو الخدمة<input value={query} onChange={event => setQuery(event.target.value)} placeholder="مثلاً: سباك، كهربائي..." /></label>
+        <label>التخصص<select value={categoryId} onChange={event => setCategoryId(event.target.value)}><option value="all">كل التخصصات</option>{SERVICE_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.nameAr}</option>)}</select></label>
+        <label>البلدية<select value={commune} onChange={event => setCommune(event.target.value)}><option value="all">كل بلديات سطيف</option>{SETIF_COMMUNES.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <button type="submit" disabled={busy}>بحث</button>
+      </form>
+      <div className="workspace-list">
+        {artisans.map(artisan => <article className="workspace-card" key={artisan.id}>
+          <div><strong>{artisan.businessName}</strong><p>{artisan.commune} · {SERVICE_CATEGORIES.find(item => item.id === artisan.categoryId)?.nameAr || artisan.categoryId}</p>
+          <small>{artisan.verified ? "حرفي موثّق" : "حساب حرفي"} · التقييم {Number(artisan.ratingAvg || 0).toFixed(1)} ({artisan.reviewsCount || 0})</small></div>
+          <button type="button" className="secondary compact" onClick={() => void toggleFavorite(artisan)}>{favorites.some(item => item.artisanId === artisan.id) ? "إزالة من المفضلة" : "إضافة للمفضلة"}</button>
+        </article>)}
+        {!busy && artisans.length === 0 && <p className="muted">لا توجد نتائج مطابقة حالياً.</p>}
+      </div>
+    </>}
+
+    {tab === "requests" && <>
+      <h2>طلبات الخدمة</h2>
+      <div className="workspace-list">{requests.map(item => <article className="workspace-card" key={item.id}>
+        <div><strong>{item.title}</strong><p>{item.commune} · {item.categoryId}</p><small>الحالة: {item.status} · العروض: {item.quotesCount}</small></div>
+      </article>)}{!busy && requests.length === 0 && <p className="muted">لا توجد طلبات خدمة بعد.</p>}</div>
+    </>}
+
+    {tab === "favorites" && <>
+      <h2>الحرفيون المفضلون</h2>
+      <div className="workspace-list">{favorites.map(item => <article className="workspace-card" key={item.artisanId}>
+        <div><strong>{item.businessName}</strong><p>{item.commune} · {item.categoryId}</p></div>
+        <button type="button" className="secondary compact" onClick={() => void loadFavorites()}>تحديث</button>
+      </article>)}{!busy && favorites.length === 0 && <p className="muted">لم تضف أي حرفي إلى المفضلة بعد.</p>}</div>
+    </>}
+
+    {tab === "notifications" && <>
+      <h2>الإشعارات</h2>
+      <div className="workspace-list">{notifications.map(item => <article className="workspace-card" key={item.id}>
+        <div><strong>{item.title}</strong><p>{item.body}</p><small>{item.read ? "مقروء" : "غير مقروء"}</small></div>
+      </article>)}{notifications.length === 0 && <p className="muted">لا توجد إشعارات حالياً.</p>}</div>
+    </>}
+  </section>;
+}
